@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 
-const API_URL = `${import.meta.env.VITE_API_URL}/api/expenses`;
-const SUMMARY_URL = `${import.meta.env.VITE_API_URL}/api/expenses/summary`;
-const CATEGORY_URL = `${import.meta.env.VITE_API_URL}/api/expenses/categories`;
+const baseURL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
+const API_URL = `${baseURL}/api/expenses`;
+const SUMMARY_URL = `${baseURL}/api/expenses/summary`;
+const CATEGORY_URL = `${baseURL}/api/expenses/categories`;
 
 function App() {
   const [expenses, setExpenses] = useState([]);

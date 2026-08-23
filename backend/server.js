@@ -1,11 +1,16 @@
 const express = require("express");
 const cors = require("cors");
+const connectDB = require("./db");
 
 const expenseRoutes = require("./routes/expenseRoutes");
 
 require("dotenv").config();
 
+// Connect to Database
+connectDB();
+
 const app = express();
+
 
 const PORT = process.env.PORT || 5000;
 

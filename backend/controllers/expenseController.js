@@ -1,4 +1,5 @@
-const pool = require("../db");
+const mongoose = require("mongoose");
+const Expense = require("../models/Expense");
 
 // =========================
 // GET ALL EXPENSES
@@ -6,11 +7,9 @@ const pool = require("../db");
 
 const getExpenses = async (req, res) => {
   try {
-    const [rows] = await pool.query(
-      "SELECT * FROM expenses ORDER BY expense_date DESC, id DESC",
-    );
+    const expenses = await Expense.find().sort({ expense_date: -1, _id: -1 });
 
-    res.json(rows);
+    res.json(expenses);
   } catch (error) {
     console.error("GET expenses error:", error);
 
@@ -28,18 +27,16 @@ const createExpense = async (req, res) => {
   try {
     const { amount, category, description, expense_date } = req.body;
 
-    const [result] = await pool.query(
-      `
-      INSERT INTO expenses
-      (amount, category, description, expense_date)
-      VALUES (?, ?, ?, ?)
-      `,
-      [amount, category, description, expense_date],
-    );
+    const expense = await Expense.create({
+      amount: Number(amount),
+      category,
+      description,
+      expense_date,
+    });
 
     res.status(201).json({
       message: "Expense created successfully",
-      id: result.insertId,
+      id: expense._id,
     });
   } catch (error) {
     console.error("CREATE expense error:", error);
@@ -60,20 +57,19 @@ const updateExpense = async (req, res) => {
 
     const { amount, category, description, expense_date } = req.body;
 
-    const [result] = await pool.query(
-      `
-      UPDATE expenses
-      SET
-        amount = ?,
-        category = ?,
-        description = ?,
-        expense_date = ?
-      WHERE id = ?
-      `,
-      [amount, category, description, expense_date, id],
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(404).json({
+        error: "Expense not found",
+      });
+    }
+
+    const expense = await Expense.findByIdAndUpdate(
+      id,
+      { amount: Number(amount), category, description, expense_date },
+      { new: true, runValidators: true }
     );
 
-    if (result.affectedRows === 0) {
+    if (!expense) {
       return res.status(404).json({
         error: "Expense not found",
       });
@@ -99,11 +95,15 @@ const deleteExpense = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const [result] = await pool.query("DELETE FROM expenses WHERE id = ?", [
-      id,
-    ]);
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(404).json({
+        error: "Expense not found",
+      });
+    }
 
-    if (result.affectedRows === 0) {
+    const expense = await Expense.findByIdAndDelete(id);
+
+    if (!expense) {
       return res.status(404).json({
         error: "Expense not found",
       });
@@ -127,15 +127,30 @@ const deleteExpense = async (req, res) => {
 
 const getSummary = async (req, res) => {
   try {
-    const [rows] = await pool.query(`
-      SELECT
-        COUNT(*) AS count,
-        COALESCE(SUM(amount), 0) AS total,
-        COALESCE(AVG(amount), 0) AS average
-      FROM expenses
-    `);
+    const summary = await Expense.aggregate([
+      {
+        $group: {
+          _id: null,
+          count: { $sum: 1 },
+          total: { $sum: "$amount" },
+          average: { $avg: "$amount" },
+        },
+      },
+    ]);
 
-    res.json(rows[0]);
+    if (summary.length === 0) {
+      return res.json({
+        count: 0,
+        total: 0,
+        average: 0,
+      });
+    }
+
+    res.json({
+      count: summary[0].count,
+      total: summary[0].total,
+      average: summary[0].average,
+    });
   } catch (error) {
     console.error("SUMMARY error:", error);
 
@@ -151,16 +166,26 @@ const getSummary = async (req, res) => {
 
 const getCategories = async (req, res) => {
   try {
-    const [rows] = await pool.query(`
-      SELECT
-        category,
-        SUM(amount) AS total
-      FROM expenses
-      GROUP BY category
-      ORDER BY total DESC
-    `);
+    const categories = await Expense.aggregate([
+      {
+        $group: {
+          _id: "$category",
+          total: { $sum: "$amount" },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          category: "$_id",
+          total: 1,
+        },
+      },
+      {
+        $sort: { total: -1 },
+      },
+    ]);
 
-    res.json(rows);
+    res.json(categories);
   } catch (error) {
     console.error("CATEGORIES error:", error);
 
